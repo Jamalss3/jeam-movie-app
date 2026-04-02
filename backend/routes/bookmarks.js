@@ -1,4 +1,5 @@
 const express = require('express');
+const { isValidObjectId } = require('mongoose');
 const Bookmark = require('../models/Bookmark');
 const Movie = require('../models/Movie');
 const { protect } = require('../middleware/auth');
@@ -18,6 +19,7 @@ router.get('/', protect, async (req, res) => {
 // POST add bookmark
 router.post('/:movieId', protect, async (req, res) => {
   try {
+    if (!isValidObjectId(req.params.movieId)) return res.status(400).json({ message: 'Invalid movie ID' });
     const movie = await Movie.findById(req.params.movieId);
     if (!movie) return res.status(404).json({ message: 'Movie not found' });
 
@@ -35,6 +37,7 @@ router.post('/:movieId', protect, async (req, res) => {
 // DELETE remove bookmark
 router.delete('/:movieId', protect, async (req, res) => {
   try {
+    if (!isValidObjectId(req.params.movieId)) return res.status(400).json({ message: 'Invalid movie ID' });
     const bookmark = await Bookmark.findOneAndDelete({
       userId: req.user._id,
       movieId: req.params.movieId,
@@ -49,6 +52,7 @@ router.delete('/:movieId', protect, async (req, res) => {
 // GET check if bookmarked
 router.get('/check/:movieId', protect, async (req, res) => {
   try {
+    if (!isValidObjectId(req.params.movieId)) return res.status(400).json({ message: 'Invalid movie ID' });
     const bookmark = await Bookmark.findOne({
       userId: req.user._id,
       movieId: req.params.movieId,

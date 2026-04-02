@@ -1,4 +1,5 @@
 const express = require('express');
+const { isValidObjectId } = require('mongoose');
 const User = require('../models/User');
 const { protect } = require('../middleware/auth');
 
@@ -17,6 +18,7 @@ router.get('/me', protect, async (req, res) => {
 router.put('/me', protect, async (req, res) => {
   try {
     const { name, avatar } = req.body;
+    if (!isValidObjectId(req.user._id)) return res.status(400).json({ message: 'Invalid user ID' });
     const user = await User.findByIdAndUpdate(
       req.user._id,
       { name, avatar },

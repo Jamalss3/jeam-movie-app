@@ -1,6 +1,7 @@
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const { body } = require('express-validator');
+const { isValidObjectId } = require('mongoose');
 const Admin = require('../models/Admin');
 const Movie = require('../models/Movie');
 const User = require('../models/User');
@@ -10,6 +11,9 @@ const { adminProtect, requirePermission } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 
 const router = express.Router();
+
+// Helper: sanitize user-provided string for use in queries
+const sanitizeStr = (val) => (typeof val === 'string' ? val.replace(/[${}]/g, '') : undefined);
 
 const generateAdminToken = (id) =>
   jwt.sign({ id }, process.env.JWT_ADMIN_SECRET || process.env.JWT_SECRET, {
@@ -77,13 +81,15 @@ router.get('/movies', adminProtect, requirePermission('movies'), async (req, res
   try {
     const { page = 1, limit = 20, search } = req.query;
     const query = {};
-    if (search) query.$text = { $search: search };
-    const skip = (parseInt(page) - 1) * parseInt(limit);
+    if (search) query.$text = { $search: sanitizeStr(search) };
+    const pageNum = Math.max(1, parseInt(page) || 1);
+    const limitNum = Math.min(100, Math.max(1, parseInt(limit) || 20));
+    const skip = (pageNum - 1) * limitNum;
     const [movies, total] = await Promise.all([
-      Movie.find(query).sort('-createdAt').skip(skip).limit(parseInt(limit)),
+      Movie.find(query).sort('-createdAt').skip(skip).limit(limitNum),
       Movie.countDocuments(query),
     ]);
-    res.json({ movies, total, page: parseInt(page), pages: Math.ceil(total / parseInt(limit)) });
+    res.json({ movies, total, page: pageNum, pages: Math.ceil(total / limitNum) });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -100,6 +106,7 @@ router.post('/movies', adminProtect, requirePermission('movies'), async (req, re
 
 router.put('/movies/:id', adminProtect, requirePermission('movies'), async (req, res) => {
   try {
+    if (!isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid ID' });
     const movie = await Movie.findByIdAndUpdate(req.params.id, req.body, {
       new: true,
       runValidators: true,
@@ -113,6 +120,7 @@ router.put('/movies/:id', adminProtect, requirePermission('movies'), async (req,
 
 router.delete('/movies/:id', adminProtect, requirePermission('movies'), async (req, res) => {
   try {
+    if (!isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid ID' });
     const movie = await Movie.findByIdAndDelete(req.params.id);
     if (!movie) return res.status(404).json({ message: 'Movie not found' });
     res.json({ message: 'Movie deleted' });
@@ -142,6 +150,7 @@ router.post('/categories', adminProtect, requirePermission('categories'), async 
 
 router.put('/categories/:id', adminProtect, requirePermission('categories'), async (req, res) => {
   try {
+    if (!isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid ID' });
     const category = await Category.findByIdAndUpdate(req.params.id, req.body, {
       new: true,
       runValidators: true,
@@ -159,6 +168,7 @@ router.delete(
   requirePermission('categories'),
   async (req, res) => {
     try {
+      if (!isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid ID' });
       const category = await Category.findByIdAndDelete(req.params.id);
       if (!category) return res.status(404).json({ message: 'Category not found' });
       res.json({ message: 'Category deleted' });
@@ -172,12 +182,14 @@ router.delete(
 router.get('/users', adminProtect, requirePermission('users'), async (req, res) => {
   try {
     const { page = 1, limit = 20 } = req.query;
-    const skip = (parseInt(page) - 1) * parseInt(limit);
+    const pageNum = Math.max(1, parseInt(page) || 1);
+    const limitNum = Math.min(100, Math.max(1, parseInt(limit) || 20));
+    const skip = (pageNum - 1) * limitNum;
     const [users, total] = await Promise.all([
-      User.find().sort('-createdAt').skip(skip).limit(parseInt(limit)).select('-password'),
+      User.find().sort('-createdAt').skip(skip).limit(limitNum).select('-password'),
       User.countDocuments(),
     ]);
-    res.json({ users, total, page: parseInt(page), pages: Math.ceil(total / parseInt(limit)) });
+    res.json({ users, total, page: pageNum, pages: Math.ceil(total / limitNum) });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -185,10 +197,11 @@ router.get('/users', adminProtect, requirePermission('users'), async (req, res) 
 
 router.put('/users/:id', adminProtect, requirePermission('users'), async (req, res) => {
   try {
+    if (!isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid ID' });
     const { isActive } = req.body;
     const user = await User.findByIdAndUpdate(
       req.params.id,
-      { isActive },
+      { isActive: Boolean(isActive) },
       { new: true }
     ).select('-password');
     if (!user) return res.status(404).json({ message: 'User not found' });

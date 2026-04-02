@@ -1,8 +1,10 @@
 const express = require('express');
 const Movie = require('../models/Movie');
-const { protect } = require('../middleware/auth');
 
 const router = express.Router();
+
+// Helper: sanitize string to prevent injection
+const sanitizeStr = (val) => (typeof val === 'string' ? val.replace(/[${}]/g, '') : undefined);
 
 // GET all movies with filters/search/pagination
 router.get('/', async (req, res) => {
@@ -19,23 +21,29 @@ router.get('/', async (req, res) => {
     } = req.query;
 
     const query = { isActive: true };
-    if (search) query.$text = { $search: search };
-    if (genre) query.genres = { $in: [genre] };
-    if (type) query.type = type;
+    if (search) query.$text = { $search: sanitizeStr(search) };
+    if (genre) query.genres = { $in: [sanitizeStr(genre)] };
+    if (type && ['movie', 'series'].includes(type)) query.type = type;
     if (featured !== undefined) query.featured = featured === 'true';
     if (trending !== undefined) query.trending = trending === 'true';
 
-    const skip = (parseInt(page) - 1) * parseInt(limit);
+    const pageNum = Math.max(1, parseInt(page) || 1);
+    const limitNum = Math.min(100, Math.max(1, parseInt(limit) || 20));
+    const skip = (pageNum - 1) * limitNum;
+
+    const allowedSorts = ['-createdAt', 'createdAt', '-rating', 'rating', '-releaseDate', 'releaseDate', 'title'];
+    const safeSort = allowedSorts.includes(sort) ? sort : '-createdAt';
+
     const [movies, total] = await Promise.all([
-      Movie.find(query).sort(sort).skip(skip).limit(parseInt(limit)),
+      Movie.find(query).sort(safeSort).skip(skip).limit(limitNum),
       Movie.countDocuments(query),
     ]);
 
     res.json({
       movies,
       total,
-      page: parseInt(page),
-      pages: Math.ceil(total / parseInt(limit)),
+      page: pageNum,
+      pages: Math.ceil(total / limitNum),
     });
   } catch (err) {
     res.status(500).json({ message: err.message });
