@@ -107,7 +107,17 @@ router.post('/movies', adminProtect, requirePermission('movies'), async (req, re
 router.put('/movies/:id', adminProtect, requirePermission('movies'), async (req, res) => {
   try {
     if (!isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid ID' });
-    const movie = await Movie.findByIdAndUpdate(req.params.id, req.body, {
+    const {
+      title, description, genres, poster, backdrop, rating, releaseDate, duration,
+      director, cast, type, seasons, episodes, language, country,
+      featured, trending, isActive, trailer,
+    } = req.body;
+    const update = {
+      title, description, genres, poster, backdrop, rating, releaseDate, duration,
+      director, cast, type, seasons, episodes, language, country,
+      featured, trending, isActive, trailer,
+    };
+    const movie = await Movie.findByIdAndUpdate(req.params.id, update, {
       new: true,
       runValidators: true,
     });
@@ -151,10 +161,12 @@ router.post('/categories', adminProtect, requirePermission('categories'), async 
 router.put('/categories/:id', adminProtect, requirePermission('categories'), async (req, res) => {
   try {
     if (!isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid ID' });
-    const category = await Category.findByIdAndUpdate(req.params.id, req.body, {
-      new: true,
-      runValidators: true,
-    });
+    const { name, description, featuredMovies, isActive } = req.body;
+    const category = await Category.findByIdAndUpdate(
+      req.params.id,
+      { name, description, featuredMovies, isActive },
+      { new: true, runValidators: true }
+    );
     if (!category) return res.status(404).json({ message: 'Category not found' });
     res.json(category);
   } catch (err) {
